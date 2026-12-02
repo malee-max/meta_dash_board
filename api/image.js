@@ -1,24 +1,18 @@
-const { accessToken, keyOk } = require('../lib/google');
+const { keyOk, callScript } = require('../lib/backend');
 
-// 드라이브 소재 이미지를 서비스 계정 권한으로 대신 불러와 전달 (이미지 파일만).
+// 드라이브 소재 이미지를 Apps Script(시트 소유자 권한)로 불러와 전달 (이미지 파일만).
 module.exports = async (req, res) => {
   if (!keyOk(req)) { res.status(401).end(); return; }
   const id = String((req.query && req.query.id) || '');
   if (!/^[A-Za-z0-9_-]{10,}$/.test(id)) { res.status(400).end(); return; }
   try {
-    const token = await accessToken();
-    const r = await fetch('https://www.googleapis.com/drive/v3/files/' + id + '?alt=media&supportsAllDrives=true', {
-      headers: { Authorization: 'Bearer ' + token },
-    });
-    if (!r.ok) { res.status(404).end(); return; }
-    const type = r.headers.get('content-type') || '';
-    if (!/^image\//.test(type)) { res.status(415).end(); return; }
-    const buf = Buffer.from(await r.arrayBuffer());
-    res.setHeader('Content-Type', type);
+    const j = await callScript({ action: 'image', id: id });
+    if (!j.type || !/^image\//.test(j.type) || !j.data) { res.status(404).end(); return; }
+    res.setHeader('Content-Type', j.type);
     res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');
-    res.status(200).send(buf);
+    res.status(200).send(Buffer.from(j.data, 'base64'));
   } catch (e) {
     console.error(e);
-    res.status(500).end();
+    res.status(404).end();
   }
 };
